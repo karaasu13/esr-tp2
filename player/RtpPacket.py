@@ -16,11 +16,14 @@ def avanco_seq(novo, ultimo):
 # Um nº de sequência que recua mais do que isto (1 s de vídeo a 20 frames/s) não é um pacote
 # atrasado: é outro servidor (desfasado do primeiro) ou o vídeo a recomeçar do início.
 RECOMECO = 20
+# Um que salta para a frente mais do que isto (10 s de vídeo) também não é perda: é outro servidor
+# que vai à frente. Saltos menores contam como perda (ex: 4 s sem vídeo numa falha são 80 frames).
+SALTO = 200
 
 
 def recomecou(avanco):
-	"""O `avanco` (de avanco_seq) é um recuo grande: o player deve continuar a partir daí."""
-	return avanco <= -RECOMECO
+	"""O `avanco` (de avanco_seq) é um recuo ou um salto grande: o player continua a partir daí."""
+	return avanco <= -RECOMECO or avanco >= SALTO
 
 
 TS_MOD = 1 << 32  # o campo timestamp do RTP tem 32 bits

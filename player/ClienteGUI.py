@@ -9,7 +9,8 @@ Recebe pacotes RTP por UDP e mostra cada frame (JPEG). Alterações ao original:
   paragem do vídeo (mais de 200 ms sem frame novo), com a hora;
 - tkMessageBox (Python 2) trocado por tkinter.messagebox;
 - um nº de frame que recua muito (troca para um servidor desfasado, ou vídeo que recomeça) não é
-  tratado como atrasado: o player continua a partir daí, em vez de ficar parado até apanhar;
+  tratado como atrasado: o player continua a partir daí, em vez de ficar parado até apanhar; e um
+  que salta muito para a frente (servidor que vai à frente) não conta os frames do meio como perdidos;
 - uma faixa no topo da janela com o nome do cliente (ex: C1), cada um com a sua cor, para se
   saber qual é qual com vários players abertos.
 """
@@ -115,7 +116,7 @@ class ClienteGUI:
             rtp.decode(data)
             seq = rtp.seqNum()
             paragem = None
-            recuo = None
+            salto = None
             with self.lock:
                 if self.ultimo_seq is None:  # 1.º frame
                     avanco = 1
@@ -123,7 +124,7 @@ class ClienteGUI:
                 else:
                     avanco = avanco_seq(seq, self.ultimo_seq)
                     if recomecou(avanco):  # outro servidor ou o vídeo recomeçou: segue daqui
-                        recuo, avanco = -avanco, 1
+                        salto, avanco = avanco, 1
                 # descarta pacotes atrasados, como o original, mas aceita a volta 65535 -> 0
                 if avanco > 0:
                     agora = time.monotonic()
@@ -139,8 +140,9 @@ class ClienteGUI:
                     self.ultimo_frame = rtp.getPayload()
                 else:
                     self.atrasados += 1
-            if recuo:
-                registar(f"o nº do frame recuou {recuo} (outro servidor ou o vídeo recomeçou): "
+            if salto:
+                sentido = f"recuou {-salto}" if salto < 0 else f"saltou {salto} para a frente"
+                registar(f"o nº do frame {sentido} (outro servidor ou o vídeo recomeçou): "
                          "continua a partir daqui")
             if paragem:
                 segundos, antes, depois, atrasados = paragem
