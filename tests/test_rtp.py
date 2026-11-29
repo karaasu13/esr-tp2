@@ -42,7 +42,9 @@ class TestSeqRtp(unittest.TestCase):
         self.assertFalse(recomecou(avanco_seq(990, 1000)))  # 10 atrás: ainda é um atraso
         self.assertTrue(recomecou(avanco_seq(960, 1000)))   # 40 atrás: o outro servidor vai atrás
         self.assertTrue(recomecou(avanco_seq(0, 5000)))     # o vídeo recomeçou do início
-        self.assertFalse(recomecou(avanco_seq(1040, 1000)))  # para a frente nunca é recomeço
+        self.assertFalse(recomecou(avanco_seq(1040, 1000)))  # 40 à frente: perda (ex: uma falha)
+        self.assertTrue(recomecou(avanco_seq(1200, 1000)))   # 200 à frente: o outro servidor vai à frente
+        self.assertTrue(recomecou(avanco_seq(12000, 1000)))  # o caso visto no CORE (S1 e S2 desfasados)
 
     def test_avanco_na_volta(self):
         self.assertEqual(avanco_seq(0, 65535), 1)
@@ -72,6 +74,31 @@ class TestSeqRtp(unittest.TestCase):
         g.parar.set()
         leitor.join()
         self.assertEqual((g.primeiro, g.frameNbr, g.recebidos, g.atrasados), (65533, 65538, 5, 1))
+
+    @unittest.skipUnless(ClienteGUI, "o player precisa do Tkinter e do Pillow")
+    def test_player_salto_para_a_frente_nao_e_perda(self):
+        """Troca para um servidor que vai 11 000 frames à frente: nenhum frame conta como perdido."""
+        g = object.__new__(ClienteGUI)
+        g.lock, g.parar = threading.Lock(), threading.Event()
+        g.frameNbr, g.ultimo_seq, g.primeiro, g.ultimo_frame = 0, None, None, None
+        g.recebidos = g.atrasados = 0
+        g.ultimo_t, g.atrasados_antes = None, 0
+        g.rtpSocket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        g.rtpSocket.bind(("127.0.0.1", 0))
+        g.rtpSocket.settimeout(0.1)
+        self.addCleanup(g.rtpSocket.close)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as envio:
+            for frame in [1000, 1001, 12000, 12001]:
+                rtp = RtpPacket()
+                rtp.encode(2, 0, 0, 0, frame, 0, 26, 0, b"jpeg")
+                envio.sendto(bytes(rtp.getPacket()), g.rtpSocket.getsockname())
+        leitor = threading.Thread(target=g.listenRtp)
+        leitor.start()
+        time.sleep(0.3)
+        g.parar.set()
+        leitor.join()
+        em_falta = g.frameNbr - g.primeiro + 1 - g.recebidos
+        self.assertEqual((g.recebidos, g.atrasados, em_falta), (4, 0, 0))
 
 
 if __name__ == "__main__":
