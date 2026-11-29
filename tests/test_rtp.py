@@ -56,6 +56,7 @@ class TestSeqRtp(unittest.TestCase):
         g.lock, g.parar = threading.Lock(), threading.Event()
         g.frameNbr, g.ultimo_seq, g.primeiro, g.ultimo_frame = 0, None, None, None
         g.recebidos = g.atrasados = 0
+        g.ultimo_t, g.atrasados_antes = None, 0  # para o registo das paragens (ver ClienteGUI.__init__)
         g.rtpSocket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         g.rtpSocket.bind(("127.0.0.1", 0))
         g.rtpSocket.settimeout(0.1)
