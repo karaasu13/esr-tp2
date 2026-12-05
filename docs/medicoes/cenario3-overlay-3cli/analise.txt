@@ -1,21 +1,23 @@
-== logs/medicoes/cenario3-overlay-3cli/C1.csv
-   frames: 1319 recebidos de 1319 · perdidos 0 (0.00 %) · repetidos 0 · fora de ordem 0
-   atraso (ms): médio 4.81 · mediana 4.56 · p95 7.45 · máx 16.70
-   jitter (RFC 3550): 1.45 ms
-   débito: 1306 kbit/s · 18.9 frames/s durante 69.8 s
-   1.º frame: 6.76 s depois de o medidor arrancar
+Campanha final de overlay, 05/12/2026, cenário 3, S1/vídeo 0, 3 clientes.
+
+== C1
+   frames: 1363 recebidos de 1363 · perdidos 0 (0.00 %) · repetidos 0 · fora de ordem 0
+   atraso (ms): médio 2.54 · mediana 2.37 · p95 3.88 · máx 10.95
+   jitter (RFC 3550): 0.51 ms
+   débito: 1322 kbit/s · 19.2 frames/s durante 70.8 s
+   1.º frame: 6.47 s depois de o medidor arrancar
    cortes: nenhum
-== logs/medicoes/cenario3-overlay-3cli/C2.csv
-   frames: 1243 recebidos de 1243 · perdidos 0 (0.00 %) · repetidos 0 · fora de ordem 0
-   atraso (ms): médio 7.06 · mediana 6.79 · p95 10.32 · máx 26.58
-   jitter (RFC 3550): 1.73 ms
-   débito: 1303 kbit/s · 18.9 frames/s durante 65.7 s
-   1.º frame: 6.74 s depois de o medidor arrancar
+== C2
+   frames: 1254 recebidos de 1254 · perdidos 0 (0.00 %) · repetidos 0 · fora de ordem 0
+   atraso (ms): médio 3.10 · mediana 2.92 · p95 4.53 · máx 14.58
+   jitter (RFC 3550): 0.43 ms
+   débito: 1311 kbit/s · 19.2 frames/s durante 65.1 s
+   1.º frame: 8.01 s depois de o medidor arrancar
    cortes: nenhum
-== logs/medicoes/cenario3-overlay-3cli/C3.csv
-   frames: 1133 recebidos de 1133 · perdidos 0 (0.00 %) · repetidos 0 · fora de ordem 0
-   atraso (ms): médio 5.57 · mediana 5.41 · p95 8.51 · máx 14.35
-   jitter (RFC 3550): 1.60 ms
-   débito: 1264 kbit/s · 18.9 frames/s durante 59.9 s
-   1.º frame: 8.52 s depois de o medidor arrancar
+== C3
+   frames: 1174 recebidos de 1174 · perdidos 0 (0.00 %) · repetidos 0 · fora de ordem 0
+   atraso (ms): médio 2.85 · mediana 2.70 · p95 4.07 · máx 13.15
+   jitter (RFC 3550): 0.40 ms
+   débito: 1276 kbit/s · 19.2 frames/s durante 61.0 s
+   1.º frame: 8.01 s depois de o medidor arrancar
    cortes: nenhum
