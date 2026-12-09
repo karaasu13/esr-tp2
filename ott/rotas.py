@@ -12,7 +12,10 @@ Especificação em docs/protocolo.md, secção "Anúncios e escolha do pai":
   * se o pai deixar de enviar vídeo (300 ms num fluxo ativo), passa ao melhor vizinho viável;
   * troca por um vizinho viável claramente melhor (margem de 15% e 2 unidades), comparando
     anúncios da mesma ronda;
-  * quando a rota muda, anuncia-a a todos os vizinhos menos ao pai.
+  * quando a rota muda, anuncia-a a todos os vizinhos menos ao pai;
+  * quando um vizinho fica ativo, manda-lhe logo as rotas que conhece (e, no servidor, o próprio
+    anúncio), em vez de ele esperar até 2 s pelo próximo anúncio periódico (como o Babel e o DSDV
+    fazem com um vizinho novo).
 
 Regra anti-ciclo (condição de viabilidade do Babel e do EIGRP), aplicada a TODAS as escolhas de
 pai: um vizinho só pode ser pai se o anúncio dele for de uma ronda mais nova do que a última que
@@ -113,6 +116,7 @@ class Rotas:
         # ser melhor, e numa falha só é escolhido se não houver outro viável. Assim uma ligação que
         # liga e desliga não faz os nós abaixo dela mudar de caminho a cada volta.
         self._castigo: dict[int, float] = {}  # vizinho -> até quando está castigado
+        self._proprio: dict | None = None  # último anúncio do servidor local, para um vizinho novo
 
     def pai(self, servidor: int) -> int | None:
         rota = self.servidores.get(servidor)
@@ -129,8 +133,9 @@ class Rotas:
         ronda = int(time.time())  # um servidor que reinicia anuncia logo rondas mais altas
         while True:
             lista = videos() if callable(videos) else videos
-            self._enviar({"srv": self.transporte.id, "ronda": ronda, "videos": lista,
-                          "rtt": 0.0, "jitter": 0.0, "perda": 0.0, "saltos": 0}, exceto=None)
+            self._proprio = {"srv": self.transporte.id, "ronda": ronda, "videos": lista,
+                             "rtt": 0.0, "jitter": 0.0, "perda": 0.0, "saltos": 0}
+            self._enviar(self._proprio, exceto=None)
             ronda += 1
             await asyncio.sleep(PERIODO_ANUNCIO * random.uniform(1 - VARIACAO_ANUNCIO,
                                                                  1 + VARIACAO_ANUNCIO))
@@ -215,6 +220,16 @@ class Rotas:
             self._escolher_pai(srv, rota, candidatos,
                                f"{segundos * 1000:.0f} ms sem vídeo de {antigo}")
 
+    def vizinho_novo(self, no: int) -> None:
+        """Um vizinho ficou ativo: recebe já as rotas que este nó conhece, sem esperar pelo
+        próximo anúncio periódico. Repete a última ronda que este nó anunciou (o vizinho aceita uma
+        ronda igual à que tem), por isso a regra anti-ciclo continua a valer."""
+        if self._proprio is not None:
+            self._enviar(self._proprio, exceto=None, so_para=no)
+        for srv, rota in self.servidores.items():
+            if rota.pai is not None and rota.pai != no:
+                self._anunciar(srv, rota, so_para=no)
+
     def vizinho_em_baixo(self, no: int) -> None:
         """Esquece os anúncios do vizinho; se era o pai, passa logo a outro."""
         if any(rota.pai == no for rota in self.servidores.values()):
@@ -270,8 +285,9 @@ class Rotas:
         if rota.pai is not None:
             self._anunciar(srv, rota)
 
-    def _anunciar(self, srv: int, rota: RotaServidor) -> None:
-        """Passa a rota aos vizinhos menos ao pai: a ronda do pai e o próprio custo."""
+    def _anunciar(self, srv: int, rota: RotaServidor, so_para: int | None = None) -> None:
+        """Passa a rota aos vizinhos menos ao pai (ou só a `so_para`): a ronda do pai e o
+        próprio custo."""
         escolhido = rota.anuncios[rota.pai]
         if escolhido.ronda > rota.ronda:  # guarda o que anunciou, para a regra anti-ciclo
             rota.ronda, rota.custo_anunciado = escolhido.ronda, escolhido.custo
@@ -279,9 +295,10 @@ class Rotas:
             rota.custo_anunciado = min(rota.custo_anunciado, escolhido.custo)
         self._enviar({"srv": srv, "ronda": escolhido.ronda, "videos": escolhido.videos,
                       "rtt": escolhido.rtt, "jitter": escolhido.jitter, "perda": escolhido.perda,
-                      "saltos": escolhido.saltos}, exceto=rota.pai)
+                      "saltos": escolhido.saltos}, exceto=rota.pai, so_para=so_para)
 
-    def _enviar(self, corpo: dict, exceto: int | None) -> None:
-        for vizinho in self.transporte.neighbors:
-            if vizinho != exceto:
+    def _enviar(self, corpo: dict, exceto: int | None, so_para: int | None = None) -> None:
+        destinos = self.transporte.neighbors if so_para is None else [so_para]
+        for vizinho in destinos:
+            if vizinho != exceto and vizinho in self.transporte.neighbors:
                 self.transporte.send(vizinho, Tipo.ANNOUNCE, corpo)  # não fiável

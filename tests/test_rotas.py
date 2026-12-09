@@ -76,6 +76,33 @@ class TestRotas(unittest.TestCase):
         self.assertNotIn(3, rotas.servidores[9].anuncios)
         self.assertEqual(self.mudancas, [(9, 2)])
 
+    def test_vizinho_novo_recebe_logo_as_rotas(self):
+        rotas, transporte = self.rotas, self.transporte
+        rotas.receber(2, anuncio(10))  # pai para o 9: o 2
+        transporte.neighbors.append(5)  # o 5 fica ativo
+        transporte.enviados.clear()
+        rotas.vizinho_novo(5)
+        [(destino, tipo, corpo, _f)] = transporte.enviados  # só ao 5, com a ronda já anunciada
+        self.assertEqual((destino, tipo, corpo["srv"], corpo["ronda"]), (5, Tipo.ANNOUNCE, 9, 10))
+        transporte.enviados.clear()
+        rotas.vizinho_novo(2)  # o próprio pai voltou: não se lhe anuncia a rota que vem dele
+        self.assertEqual(transporte.enviados, [])
+
+    def test_servidor_manda_o_proprio_anuncio_a_um_vizinho_novo(self):
+        rotas, transporte = self.rotas, self.transporte
+
+        async def uma_ronda():
+            tarefa = asyncio.ensure_future(rotas.anunciar_servidor([0, 1]))
+            await asyncio.sleep(0)
+            tarefa.cancel()
+
+        asyncio.run(uma_ronda())
+        transporte.enviados.clear()
+        rotas.vizinho_novo(3)
+        [(destino, tipo, corpo, _f)] = transporte.enviados
+        self.assertEqual((destino, tipo, corpo["srv"], corpo["videos"], corpo["saltos"]),
+                         (3, Tipo.ANNOUNCE, transporte.id, [0, 1], 0))
+
     def test_pai_cai_passa_logo_ao_melhor_viavel(self):
         rotas = self.rotas
         rotas.receber(2, anuncio(10))  # pai 2; este nó anuncia a ronda 10 com custo 2
@@ -725,3 +752,45 @@ class TestRegisto(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPrimeiraEscolhaDoServidor(unittest.TestCase):
+    """--ver 0: a 1.ª escolha faz-se ESPERA_PRIMEIRA_ESCOLHA s depois da 1.ª rota (já não espera
+    duas rondas) e fica provisória durante duas rondas: um servidor que apareça depois e seja 15%
+    mais barato fica com o vídeo, mesmo sem ganhar as 2 unidades da margem."""
+
+    def setUp(self):
+        self.no = NoOTT("127.0.0.1", porta_bootstrapper=porta_livre(), host="127.0.0.1",
+                        porta=porta_livre())
+        self.no.videos_pedidos = {0}
+        self.custos = {}  # servidor -> custo da rota
+        self.agora = 100.0
+        rotas_falsas = type("RotasFalsas", (), {})()
+        rotas_falsas.servidores = self.custos
+        rotas_falsas.rota = lambda srv: (type("A", (), {"custo": self.custos[srv], "videos": [0]})()
+                                         if srv in self.custos else None)
+        rotas_falsas.pai = lambda srv: None  # ainda sem pai: o JOIN só sai quando houver
+        self.no.rotas = rotas_falsas
+        relogio = patch.object(ott_main.time, "monotonic", lambda: self.agora)
+        relogio.start()
+        self.addCleanup(relogio.stop)
+
+    def escolher(self, depois):
+        self.agora = 100.0 + depois
+        self.no._escolher_servidores()
+        return self.no._servidor_do_video.get(0)
+
+    def test_escolhe_logo_e_troca_na_janela_provisoria(self):
+        self.custos[1] = 3.5
+        self.assertIsNone(self.escolher(0.0))  # deixa chegar as rotas dos outros vizinhos
+        self.assertEqual(self.escolher(ott_main.ESPERA_PRIMEIRA_ESCOLHA + 0.01), 1)
+        self.custos[2] = 2.0  # servidor que arrancou depois: 43% mais barato, mas só 1,5 unidades
+        self.assertEqual(self.escolher(1.0), 2)  # ainda dentro das duas rondas: troca
+        self.assertNotIn((1, 0), self.no.fluxos_player)
+
+    def test_depois_da_janela_volta_a_margem_toda(self):
+        self.custos[1] = 3.5
+        self.assertIsNone(self.escolher(0.0))
+        self.assertEqual(self.escolher(ott_main.ESPERA_PRIMEIRA_ESCOLHA + 0.01), 1)
+        self.custos[2] = 2.0
+        self.assertEqual(self.escolher(2 * ott_rotas.PERIODO_ANUNCIO + 0.1), 1)  # não passa as 2 unidades

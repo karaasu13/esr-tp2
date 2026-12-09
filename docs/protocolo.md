@@ -173,6 +173,11 @@ porque cada frame vai em cerca de 6 fragmentos). Começou em 20; o professor sug
 Como é uma soma, serve para uma ligação (`rtt_min + jitter + 100 × perda + 1`) e para o caminho
 inteiro (a soma das ligações).
 
+**Vizinho novo.** Quando um vizinho fica ativo, o nó manda-lhe logo um `ANNOUNCE` de cada rota que
+conhece (com a última ronda que já anunciou) e, se tiver servidor local, o seu último anúncio.
+Sem isto, o vizinho novo só recebia as rotas no próximo anúncio periódico do servidor, até 2 s
+depois. É o que o Babel e o DSDV fazem com um vizinho novo.
+
 - O nó com `--servidor` envia um `ANNOUNCE` a todos os vizinhos de 2 em 2 s (±10% ao acaso).
   Só anuncia os vídeos que estão a chegar do `Servidor.py` local: um vídeo que já mandou frames e
   está calado há mais de 2 s (o leitor morreu) sai da lista, e os clientes dele passam para o
@@ -207,8 +212,11 @@ inteiro (a soma das ligações).
   ainda não envia vídeo.
 - **Servidor mais perto (só no cliente, `--ver k`).** Os servidores têm os mesmos vídeos pela
   mesma ordem. O cliente pede o vídeo k ao servidor com rota mais barata entre os que o
-  anunciam em `videos`. Na 1.ª escolha espera duas rondas (4 s) depois da 1.ª rota, para ouvir
-  todos os servidores. Se esse servidor ficar sem rota (pai `None`), passa para o outro, se
+  anunciam em `videos`. A 1.ª escolha faz-se 0,3 s depois da 1.ª rota (o tempo de chegarem as
+  rotas dos outros vizinhos, que vêm quase juntas) e é provisória durante duas rondas (4 s): se
+  aparecer um servidor 15% mais barato (por exemplo, um que arrancou depois), o cliente passa
+  logo para ele. Antes esperava 4 s fixos antes de escolher, o que atrasava o 1.º frame em 4 a
+  6 s. Depois da janela, se esse servidor ficar sem rota (pai `None`), passa para o outro, se
   houver rota (`LEAVE` do fluxo antigo, `JOIN` do novo); se o primeiro voltar e for mais barato
   pela margem (15% e 2 unidades), volta para ele. O fluxo no cabeçalho continua a ser
   (servidor, vídeo): os outros nós não mudam. No log: `vídeo k: servidor S (custo X)`.
@@ -305,6 +313,7 @@ Um IP não configurado ou uma mensagem `REGISTER` inválida é registado no log 
 | Validade de um anúncio | 6 s (3 períodos) | Aguenta a perda de 2 anúncios seguidos |
 | Limite de saltos de um anúncio | 16 | Rede de segurança contra ciclos, como no RIP |
 | Margem para trocar de pai | mais de 15% e mais de 2 unidades | Não andar a saltar entre caminhos parecidos |
+| 1.ª escolha do servidor (cliente) | 0,3 s depois da 1.ª rota; provisória durante 2 rondas (basta 15%) | O vídeo começa logo, e um servidor que arranque um pouco depois ainda ganha |
 | Renovação do JOIN / validade de um destino | 2 s / 6 s | Como no PIM: o que não é renovado expira sozinho |
 | Falta de vídeo do pai | 300 ms | 6 frames a 20 por segundo |
 | Prazo de um pai novo para enviar | 1 s | Chega para o `JOIN` subir alguns saltos e o vídeo descer, mesmo com centenas de ms por ligação |
@@ -329,6 +338,7 @@ O professor pediu que disséssemos o que seguimos, em vez de justificar os valor
 | Uma só mensagem para descobrir e vigiar os vizinhos, com a lista dos vizinhos ouvidos e o estado "a ouvir" | Hello do OSPF (RFC 2328) |
 | Intervalo do HELLO dito no próprio pacote, em baixo ao fim de 3 intervalos, envio mais lento com a sessão em baixo | BFD (RFC 5880) |
 | Anúncios com número de ronda e custo somado em cada salto | Vetor de distâncias com nº de sequência: DSDV e Babel (RFC 8966) |
+| Um vizinho novo recebe logo as rotas, sem esperar pelo anúncio periódico | Babel (RFC 8966) e DSDV: atualização completa para um vizinho novo |
 | Nunca escolher como pai quem recebe através de nós (vizinho viável) | Condição de viabilidade do Babel e do EIGRP |
 | Anúncios passados a todos os vizinhos, apagados se não forem renovados | Inundação do OSPF (RFC 2328): nº de sequência e idade máxima |
 | JOIN salto a salto na direção do servidor, renovado periodicamente | Multicast nos routers: PIM (RFC 7761) |
