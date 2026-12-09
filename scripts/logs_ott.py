@@ -366,6 +366,15 @@ def analisar(cenario: str, ate: str | None = None) -> Estado:
                 no.player.paragem = (r.hora, int(m.group(1)))
                 eventos.append((r.hora, f"{nome}: vídeo parado {m.group(1)} ms ({m.group(2)})", FALHA, None, None))
 
+    # Um cliente que pediu o servidor à mão (--ver S:k) não escreve "vídeo k: servidor S", porque
+    # não escolhe nada. O que está a ver tira-se então dos fluxos ativos sem destinos: estão ativos
+    # só porque o player local os pediu.
+    for no in nos.values():
+        if no.cliente and not no.videos:
+            for (srv, video), fl in no.fluxos.items():
+                if fl.ativo and not fl.destinos:
+                    no.videos[video] = (srv, None)
+
     estado.acontecimentos = _juntar(eventos)
     estado.hora = estado.hora or ultima
     return estado
