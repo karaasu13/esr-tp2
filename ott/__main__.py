@@ -44,6 +44,9 @@ MAX_ARRANQUE = (1 << 32) - 1
 # Pedido de socorro ao "avô" (a única exceção à regra de só conhecer os vizinhos, autorizada pelo
 # professor). Ver docs/protocolo.md, "Pedido de socorro ao avô".
 ESPERA_RISCO = 3.0  # depois do registo, para os vizinhos terem tempo de se apresentar
+# 1.ª escolha do servidor de um vídeo: espera só o tempo de chegarem as rotas dos vizinhos, que
+# chegam quase juntas porque cada vizinho as manda logo que a ligação fica ativa.
+ESPERA_PRIMEIRA_ESCOLHA = 0.3
 FIM_EMERGENCIA = 6.0  # um vizinho original vivo há isto (3 rondas de anúncios): fecha a emergência
 
 
@@ -450,9 +453,11 @@ class NoOTT:
                  ", ".join(f"{no} ({ip})" for no, (ip, _p) in sorted(avos.items())) or "nenhum")
 
     def _escolher_servidores(self) -> None:
-        """--ver k: pede o vídeo k ao servidor mais barato que o anuncia. Troca de servidor se o
-        atual ficar sem rota, ou se outro for mais barato pela margem (LEAVE do fluxo antigo,
-        JOIN do novo). O vídeo k é o mesmo em todos os servidores."""
+        """--ver k: pede o vídeo k ao servidor mais barato que o anuncia. A 1.ª escolha faz-se
+        ESPERA_PRIMEIRA_ESCOLHA s depois da 1.ª rota e é provisória durante duas rondas (troca por
+        um servidor 15% mais barato). Depois troca de servidor se o atual ficar sem rota, ou se
+        outro for mais barato pela margem (LEAVE do fluxo antigo, JOIN do novo). O vídeo k é o
+        mesmo em todos os servidores."""
         for video in sorted(self.videos_pedidos):
             opcoes = {}
             for srv in self.rotas.servidores:
@@ -463,15 +468,21 @@ class NoOTT:
                 continue  # sem rota para nenhum: fica com o atual até alguém voltar
             melhor = min(opcoes, key=opcoes.get)
             atual = self._servidor_do_video.get(video)
-            if atual is None:
-                # 1.ª escolha: espera duas rondas para ouvir todos os servidores. Senão ficava
-                # com o primeiro a chegar, e o mais perto quase nunca ganha pela margem.
-                inicio = self._primeira_rota_do_video.setdefault(video, time.monotonic())
-                if time.monotonic() - inicio < 2 * modulo_rotas.PERIODO_ANUNCIO:
-                    continue
-            if melhor == atual or (atual in opcoes
-                                   and not melhor_pela_margem(opcoes[melhor], opcoes[atual])):
+            agora = time.monotonic()
+            inicio = self._primeira_rota_do_video.setdefault(video, agora)
+            if atual is None and agora - inicio < ESPERA_PRIMEIRA_ESCOLHA:
+                continue  # deixa chegar as rotas dos outros vizinhos, que vêm quase juntas
+            if melhor == atual:
                 continue
+            if atual in opcoes:
+                # Nas duas primeiras rondas a escolha é provisória: pode haver um servidor que
+                # arrancou um pouco depois. Basta-lhe ser 15% mais barato; depois, a margem toda
+                # (15% e 2 unidades), para não trocar de servidor por pequenas variações.
+                if agora - inicio < 2 * modulo_rotas.PERIODO_ANUNCIO:
+                    if not opcoes[melhor] < opcoes[atual] * (1 - modulo_rotas.MARGEM_RELATIVA):
+                        continue
+                elif not melhor_pela_margem(opcoes[melhor], opcoes[atual]):
+                    continue
             if atual is not None:
                 self.desistir_video((atual, video))
             self._servidor_do_video[video] = melhor
@@ -841,6 +852,7 @@ class NoOTT:
             ev.proximo = agora  # responde já: o HELLO dele pode ter vindo antes de ouvir o meu
             log.info("[%s] vizinho %s %s", self.transporte.id, origem, "voltou" if voltou else "ativo")
             self._registar_tabela()
+            self.rotas.vizinho_novo(origem)  # manda-lhe já as rotas, sem esperar pelo periódico
         elif ev.estado != "a ouvir":
             ev.estado, ev.rapidos = "a ouvir", HELLOS_RAPIDOS
             ev.proximo = agora  # responde já, já com ele em "ouvidos"
