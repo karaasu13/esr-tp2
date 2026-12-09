@@ -148,7 +148,9 @@ def bloco_nos(estado: L.Estado, largura: int, tinta: Tinta) -> list[str]:
     nm = estado.nome
     servidores = estado.servidores()
     corpo = []
-    for n in sorted((n for n in estado.nos.values() if n.id or n.pais), key=lambda n: L.ordem(n.nome)):
+    clientes = L.clientes(estado)  # já têm o seu bloco (CLIENTES); aqui ficam só servidores e nós do meio
+    nos = (n for n in estado.nos.values() if (n.id or n.pais) and n.nome not in clientes)
+    for n in sorted(nos, key=lambda n: L.ordem(n.nome)):
         simbolo, cor = SIMBOLO.get(n.estado, ("?", "amarelo"))
         pais = []
         for srv in servidores:

@@ -74,6 +74,15 @@ class TestLogsOtt(unittest.TestCase):
         self.assertAlmostEqual(sum(ms for _i, ms in c1.ping[1] if ms), 0.8)
         self.assertEqual(c1.player.falta_pct, 2.2)
 
+    def test_cliente_com_servidor_escolhido_a_mao(self):
+        # --ver 17:0: o cliente não escreve "vídeo 0: servidor 17", só a linha do fluxo
+        (L.LOGS / "cenario3-C1.log").write_text("\n".join([
+            "10:00:00.000 C1 INFO [0] à escuta em 10.0.19.20:5000",
+            "10:00:01.000 C1 INFO [14] tabela de vizinhos: 13@10.0.18.20",
+            "10:00:02.000 C1 INFO [14] fluxo (17, 0): pai=13 custo=2.0 destinos=(nenhum) ativo=True",
+        ]) + "\n", encoding="utf-8")
+        self.assertEqual(L.analisar("3").nos["C1"].videos, {"0": ("17", None)})
+
     def test_hora_limite_da_o_estado_nesse_instante(self):
         estado = L.analisar("3", ate="10:00:03")
         self.assertEqual(estado.nos["N5"].estado, L.ATIVO)  # ainda não tinha morrido
