@@ -148,7 +148,9 @@ def bloco_nos(estado: L.Estado, largura: int, tinta: Tinta) -> list[str]:
     nm = estado.nome
     servidores = estado.servidores()
     corpo = []
-    clientes = L.clientes(estado)  # já têm o seu bloco (CLIENTES); aqui ficam só servidores e nós do meio
+    # Os clientes já têm o seu bloco (CLIENTES): aqui ficam só servidores e nós do meio, e os
+    # vizinhos de cada um sem os clientes.
+    clientes = L.clientes(estado)
     nos = (n for n in estado.nos.values() if (n.id or n.pais) and n.nome not in clientes)
     for n in sorted(nos, key=lambda n: L.ordem(n.nome)):
         simbolo, cor = SIMBOLO.get(n.estado, ("?", "amarelo"))
@@ -161,7 +163,8 @@ def bloco_nos(estado: L.Estado, largura: int, tinta: Tinta) -> list[str]:
                 pais.append(nm(pai) if pai else tinta("nenhum", "vermelho"))
             else:
                 pais.append(tinta("?", "fraco"))
-        vizinhos = " ".join(sorted((nm(v) for v in n.vizinhos), key=L.ordem)) or tinta("nenhum", "fraco")
+        vizinhos = " ".join(sorted((nm(v) for v in n.vizinhos if nm(v) not in clientes), key=L.ordem)) \
+            or tinta("nenhum", "fraco")
         if n.em_baixo:  # o que o log diz dele já é velho
             pais, vizinhos = [tinta(ANSI.sub("", p), "fraco") for p in pais], tinta(ANSI.sub("", vizinhos), "fraco")
         corpo.append([tinta(f"{simbolo} {n.nome}", cor, "negrito"), n.id or "?", tinta(n.estado, cor),
