@@ -607,13 +607,19 @@ class NoOTT:
         """Fluxo ativo sem DATA do pai há mais de SEM_VIDEO, ou sem o 1.º DATA de um pai novo ao
         fim de PRAZO_PAI_NOVO: troca de pai, se houver viável. Sem vizinho viável fica com o pai
         e tenta outra vez na volta seguinte."""
+        # Uma troca de pai mexe em todos os fluxos do servidor (definir_pai): um fluxo que ainda
+        # vem na cópia mas já mudou não pode culpar o pai novo na mesma volta.
         for fluxo, ultimo in list(self._ultimo_video.items()):
+            if self._ultimo_video.get(fluxo) != ultimo:
+                continue
             if not self._ativo(fluxo) or self._pai(fluxo) is None:
                 self._ultimo_video.pop(fluxo, None)  # volta a vigiar depois do próximo DATA
                 self._teve_video.discard(fluxo)
             elif agora - ultimo > SEM_VIDEO:
                 self.rotas.pai_sem_video(fluxo[0], agora - ultimo)
         for fluxo, desde in list(self._pai_novo_desde.items()):
+            if self._pai_novo_desde.get(fluxo) != desde:
+                continue
             if not self._ativo(fluxo) or self._pai(fluxo) is None:
                 self._pai_novo_desde.pop(fluxo, None)
                 self._teve_video.discard(fluxo)
